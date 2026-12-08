@@ -630,16 +630,20 @@ public final class SettingsActivity extends Activity {
         io.execute(() -> {
             String error = null;
             try {
+                android.util.Log.i("TAILSCALE", "join begin (key " + key.length() + " chars)");
                 TailscaleBridge.writeKey(this, key);
                 TailscaleBridge.stop();
                 if (!TailscaleBridge.isLoaded()) {
                     error = "the embedded client is not in this build";
                 } else {
                     final int rc = TailscaleBridge.start(key, new File(getFilesDir(), "tailscale-state").getAbsolutePath(), "autoforward");
+                    android.util.Log.i("TAILSCALE", "join start returned rc=" + rc + " err=" + TailscaleBridge.error());
                     if (rc != 0) error = TailscaleBridge.error();
                 }
-            } catch (Exception e) {
-                error = String.valueOf(e.getMessage());
+            } catch (Throwable t) {
+                // a crash here would take the process with it; log first so there is a trace
+                android.util.Log.e("TAILSCALE", "join failed", t);
+                error = String.valueOf(t.getMessage());
             }
             final String failed = error;
             runOnUiThread(() -> {
@@ -759,7 +763,10 @@ public final class SettingsActivity extends Activity {
     private void copyLogs() {
         io.execute(() -> {
             try {
-                final Process p = new ProcessBuilder("logcat", "-d", "-s", "NODEJS").redirectErrorStream(true).start();
+                // crash tags included: after a native crash, "copy recent logs" is how the stack gets out
+                final Process p = new ProcessBuilder("logcat", "-d", "-s",
+                        "NODEJS", "NodeService", "AssetExtractor", "TAILSCALE", "TailscaleBridge",
+                        "AndroidRuntime", "libc", "DEBUG").redirectErrorStream(true).start();
                 final List<String> lines = new ArrayList<>();
                 try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
                     String line;

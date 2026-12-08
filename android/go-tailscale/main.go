@@ -11,13 +11,50 @@
 package main
 
 /*
+// #cgo LDFLAGS: -llog
 #include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <pthread.h>
+#include <android/log.h>
+
+#define TSLOG_TAG "TAILSCALE"
+
+// Go panics and tailscale's own logs bypass Java entirely; inside a shared library they would go nowhere.
+// Pump this library's stderr into logcat so a crash leaves a trace the settings screen can copy out.
+static int ts_stderr_fd = -1;
+
+static void *ts_stderr_pump(void *arg) {
+    (void)arg;
+    char buf[4096];
+    ssize_t n;
+    while ((n = read(ts_stderr_fd, buf, sizeof buf - 1)) > 0) {
+        buf[n] = 0;
+        __android_log_write(ANDROID_LOG_ERROR, TSLOG_TAG, buf);
+    }
+    return NULL;
+}
+
+__attribute__((constructor)) static void ts_install_stderr_pump(void) {
+    int p[2];
+    if (pipe(p) != 0) return;
+    dup2(p[1], 2);
+    close(p[1]);
+    ts_stderr_fd = p[0];
+    pthread_t t;
+    if (pthread_create(&t, NULL, ts_stderr_pump, NULL) == 0) pthread_detach(t);
+}
+
+static void tsGoLog(int prio, const char *msg) {
+    __android_log_print(prio, TSLOG_TAG, "%s", msg);
+}
 */
 import "C"
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -82,6 +119,18 @@ func start(authKey, stateDir, hostname string) error {
 	if err != nil {
 		return err
 	}
+	// tailscale's own logs into logcat, so its side of the join is as readable as ours
+	logf := func(format string, args ...interface{}) {
+		msg := format
+		if len(args) > 0 {
+			msg = fmt.Sprintf(format, args...)
+		}
+		c := C.CString(msg)
+		C.tsGoLog(6, c) // ANDROID_LOG_ERROR
+		C.free(unsafe.Pointer(c))
+	}
+	s.UserLogf = logf
+	s.Logf = logf
 	ctx, cancelFn := context.WithCancel(context.Background())
 	if _, err := s.Up(ctx); err != nil { // blocks until the join completes or the control plane refuses
 		s.Close()
