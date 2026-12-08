@@ -662,7 +662,7 @@ public final class SettingsActivity extends Activity {
     private void renderNotifications() {
         if (Build.VERSION.SDK_INT >= 33) {
             final boolean granted = checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
-            notifRow.setText("Notifications: " + (granted ? "allowed — the bot's state lives there" : "not allowed yet"));
+            notifRow.setText("Notifications: " + (granted ? "allowed — the bot's state lives there" : "not allowed — the bot's status notification is hidden; Allow opens Android's switch for it"));
             notifButton.setVisibility(granted ? Button.GONE : Button.VISIBLE);
         } else {
             notifRow.setText("Notifications: allowed (Android shows them without asking)");
@@ -674,12 +674,51 @@ public final class SettingsActivity extends Activity {
         try {
             startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
         } catch (Exception e) {
-            Toast.makeText(this, "Open battery settings for this app manually", Toast.LENGTH_LONG).show();
+            try {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+            } catch (Exception e2) {
+                Toast.makeText(this, "Open battery settings for this app manually", Toast.LENGTH_LONG).show();
+            }
         }
     }
 
     private void requestNotifications() {
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS}, 2);
+    }
+
+    /**
+     * The dialog is the only un-restricting the app can do itself — and once it is denied (or an OEM never
+     * shows it), requestPermissions answers immediately without a UI. Catch that here and hand the user to
+     * the system page where the switch actually lives, instead of a button that appears dead.
+     */
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        for (int i = 0; i < permissions.length; i++) {
+            if (android.Manifest.permission.POST_NOTIFICATIONS.equals(permissions[i])) {
+                if (results.length > 0 && results[i] == PackageManager.PERMISSION_GRANTED) {
+                    Toast.makeText(this, "Notifications allowed — the bot's status notification is live.", Toast.LENGTH_LONG).show();
+                    renderNotifications();
+                } else {
+                    Toast.makeText(this, "Android is blocking notifications — opening the system page to allow them.", Toast.LENGTH_LONG).show();
+                    openAppNotificationSettings();
+                }
+            }
+        }
+    }
+
+    private void openAppNotificationSettings() {
+        try {
+            final Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            intent.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+            startActivity(intent);
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+            } catch (Exception e2) {
+                Toast.makeText(this, "Open Settings → Apps → Auto-Forward → Notifications by hand", Toast.LENGTH_LONG).show();
+            }
+        }
     }
 
     private void saveTunnel() {
