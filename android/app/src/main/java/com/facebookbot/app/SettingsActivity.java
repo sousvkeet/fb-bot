@@ -588,9 +588,17 @@ public final class SettingsActivity extends Activity {
             tailnetKeyStatus.setText("Joined the tailnet at " + addr + " — peers on your tailnet open http://" + addr + ":3000. The app joins by itself on every launch.");
         } else {
             final String err = TailscaleBridge.error();
-            tailnetKeyStatus.setText(err != null && !err.isEmpty()
-                    ? "Key saved, joining… (last error: " + err + ")"
-                    : "Key saved — joining the tailnet… (the first join can take a few seconds)");
+            if (err != null && err.contains("netlinkrib")) {
+                // Verified on a real device: the app sandbox denies the kernel netlink route lookup the
+                // Go Tailscale client needs at join time (the same probe succeeds as the shell user), so
+                // the embedded client cannot join there at all — say so and point at the working doors
+                // instead of showing a raw syscall error.
+                tailnetKeyStatus.setText("This device's app sandbox denies the kernel route lookup the embedded Tailscale client needs at join time, so it cannot join here — the key stays saved for devices that allow it. Use the device-level switch below (the Tailscale app signs the device in and this app serves on its 100.x address), or the relay above.");
+            } else {
+                tailnetKeyStatus.setText(err != null && !err.isEmpty()
+                        ? "Key saved, joining… (last error: " + err + ")"
+                        : "Key saved — joining the tailnet… (the first join can take a few seconds)");
+            }
         }
         // the embedded client only takes the screen from the device-level switch when it can actually run
         if (loaded && !key.isEmpty()) {

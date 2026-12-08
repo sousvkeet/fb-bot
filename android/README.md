@@ -169,6 +169,12 @@ Peers open `http://<the phone's 100.x>:3000` straight to it.
 - Built by `bash android/scripts/build-tailscale.sh` (needs Go; a newer toolchain than the one installed is
   downloaded automatically). **arm64 only** — Go has no library buildmode for android/x86_64, so the
   emulator APK omits the sidecar and its settings card says "not in this build" plainly instead of failing.
+- **Device sandbox caveat, verified on a real phone (2026-12-08):** joining makes the Go client read the
+  kernel netlink interface table, and some Android app sandboxes deny that (`netlinkrib: permission
+  denied`) even though the identical probe succeeds as the shell user — no app-visible flag lifts it, and a
+  VpnService does not change the SELinux domain. On such a device the settings card names the reason and
+  points at the two working doors (device-level, relay); the embedded client keeps working wherever the
+  sandbox allows it.
 - The status bar appends "· tailnet" once the join lands; the card shows the address and a copy button.
 
 ### Device-level: let the Tailscale app sign the phone in
