@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#1E88E5</color>
+    <!-- The dashboard's palette, so the native shell (status bar, settings screen) looks like the same app -->
+    <color name="page">#101418</color>
+    <color name="card">#16212B</color>
+    <color name="line">#1E3440</color>
+    <color name="ink">#E6E6E6</color>
+    <color name="muted">#9FB0BC</color>
+    <color name="accent">#2AB7D9</color>
+    <color name="ok">#35D07F</color>
+    <color name="bad">#E5534B</color>
+</resources>

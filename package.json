@@ -1,0 +1,23 @@
+{
+  "name": "telegram-auto-fwd",
+  "version": "1.0.0",
+  "description": "Multi-account Telegram auto-forward (userbot) with QR / phone-code login",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "setup": "node scripts/setup.js",
+    "check": "node scripts/check.js"
+  },
+  "type": "module",
+  "dependencies": {
+    "express": "^5.3.0",
+    "puppeteer-core": "^26.0.0",
+    "qrcode": "^1.5.4",
+    "telegram": "^2.26.22"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "private": "true"
+}

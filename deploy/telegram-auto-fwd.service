@@ -1,0 +1,62 @@
+# systemd unit for running without Docker.
+#
+#   sudo useradd --system --home /opt/telegram-auto-fwd --shell /usr/sbin/nologin tgfwd
+#   sudo cp -r . /opt/telegram-auto-fwd && cd /opt/telegram-auto-fwd && sudo npm ci --omit=dev
+#   sudo -u tgfwd npm run setup -- --production      # creates .env (mode 600); Telegram app credentials: dashboard setup
+#   sudo -u tgfwd npm run check
+#   sudo cp deploy/telegram-auto-fwd.service /etc/systemd/system/ && sudo systemctl enable --now telegram-auto-fwd
+#   journalctl -u telegram-auto-fwd -f          # JSON logs
+#
+# The app reads /opt/telegram-auto-fwd/.env itself (EnvironmentFile is not needed).
+[Unit]
+Description=Telegram Auto-Forward
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tgfwd
+Group=tgfwd
+WorkingDirectory=/opt/telegram-auto-fwd
+Environment=NODE_ENV=production
+# Posting to Facebook drives a real headless Chrome, and Chrome needs a writable HOME (its mime
+# registry and crashpad database) — with ProtectSystem=strict the app directory is read-only, and
+# a read-only HOME kills the browser at launch. A runtime directory under /run, cleaned on stop,
+# is that writable HOME. Verified: the post path fails to launch Chrome without it.
+RuntimeDirectory=tgfwd-run
+Environment=HOME=/run/tgfwd-run
+ExecStart=/usr/bin/node src/index.js
+
+# Give it time to save every Telegram session on stop.
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+# Restart after crashes, but not after exit code 78 (bad configuration / corrupt store / wrong SESSION_SECRET):
+# restarting cannot fix those, and the error is in the journal. Exit 75 (lock or port still busy) is retried.
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=78
+
+# Hardening. (MemoryDenyWriteExecute must stay off: V8's JIT needs it.)
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/opt/telegram-auto-fwd/data
+
+[Install]
+WantedBy=multi-user.target

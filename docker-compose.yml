@@ -1,0 +1,41 @@
+# docker compose up -d --build
+#
+# Needs a .env next to this file (npm run setup -- --production). The Telegram app credentials are set up from the
+# dashboard the first time you open it (or put TELEGRAM_API_ID / TELEGRAM_API_HASH in .env).
+# The dashboard is published on 127.0.0.1 only: put an HTTPS reverse proxy in front (deploy/Caddyfile.example)
+# and set in .env:  TRUST_PROXY=1  and  PUBLIC_URL=https://your.domain
+# (TRUST_PROXY=1, not "loopback": the container sees the Docker gateway, e.g. 172.17.0.1, as the client.)
+# Only ONE instance may use the data volume.
+services:
+  app:
+    build: .
+    image: telegram-auto-fwd:latest
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # These win over .env: the container must listen on all its interfaces, on a fixed port, with its volume.
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+      DATA_DIR: /data
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - tgfwd-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  tgfwd-data:

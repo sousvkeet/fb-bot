@@ -1,0 +1,14 @@
+# Build outputs and machine-local files
+.gradle/
+build/
+app/build/
+local.properties
+
+# Generated bundle (recreate with scripts/copy-assets.sh)
+app/src/main/assets/app/
+
+# Native binaries: keep the setup reproducible via scripts/setup-deps.sh + build-native.sh instead
+# of committing ~250 MB of .so files. Delete these two lines if you *want* them in version control.
+app/src/main/jniLibs/
+deps/include/
+.relay-token

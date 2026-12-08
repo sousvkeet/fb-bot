@@ -1,0 +1,13 @@
+# Caddy gets and renews the HTTPS certificate by itself.
+#
+# In .env, app on the same host without Docker (systemd):
+#   HOST=127.0.0.1
+#   TRUST_PROXY=loopback
+#   PUBLIC_URL=https://tg.example.com
+#
+# With docker compose (port published on 127.0.0.1:3000) use TRUST_PROXY=1 instead: the container sees the
+# Docker gateway address (e.g. 172.17.0.1), not 127.0.0.1, as the client.
+tg.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3000
+}
