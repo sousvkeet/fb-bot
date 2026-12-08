@@ -600,8 +600,10 @@ public final class SettingsActivity extends Activity {
                         : "Key saved — joining the tailnet… (the first join can take a few seconds)");
             }
         }
-        // the embedded client only takes the screen from the device-level switch when it can actually run
-        if (loaded && !key.isEmpty()) {
+        // The embedded client only takes the screen from the device-level switch when it can actually
+        // run — a sandbox-blocked join (saved key, no address, denied kernel read) must not lock the
+        // working door underneath its own error message.
+        if (loaded && !key.isEmpty() && !tailnetSandboxBlocked()) {
             networkSwitch.setOnCheckedChangeListener(null);
             networkSwitch.setEnabled(false);
             networkSwitch.setChecked(false);
@@ -716,6 +718,12 @@ public final class SettingsActivity extends Activity {
                 }
             }
         }
+    }
+
+    /** True when a saved key's join died on the denied kernel route read — the sandbox, not a typo. */
+    private boolean tailnetSandboxBlocked() {
+        final String e = TailscaleBridge.error();
+        return e != null && e.contains("netlinkrib");
     }
 
     private void openAppNotificationSettings() {
