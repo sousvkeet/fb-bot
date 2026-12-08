@@ -259,7 +259,9 @@ export function openAddAccount() {
   const again = () => (ui.mode === 'qr' ? begin('qr') : endAttempt().then(() => ((ui.error = null), (ui.sig = null), render())));
 
   function passwordForm(a) {
-    const input = el('input', { type: 'password', placeholder: 'Two-step verification password', autocomplete: 'off', autofocus: true });
+    // No autofocus on purpose: a focused password input trips Android's sensitive-content protection,
+    // which makes some devices refuse screenshots ("app privacy") while the dialog is open.
+    const input = el('input', { type: 'password', placeholder: 'Two-step verification password', autocomplete: 'off' });
     return el(
       'form',
       {

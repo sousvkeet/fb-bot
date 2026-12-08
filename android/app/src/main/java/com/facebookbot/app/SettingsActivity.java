@@ -355,7 +355,10 @@ public final class SettingsActivity extends Activity {
         // fallback for phones where you would rather sign in with the Tailscale app.
         tailnetKeyInput = new EditText(this);
         tailnetKeyInput.setHint("tskey-auth-…  (Tailscale admin console → Keys → Add key)");
-        tailnetKeyInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        // Plain text, like the relay token beside it: a password-type input focuses Android's
+        // sensitive-content protection, which makes some devices refuse screenshots ("app privacy")
+        // while the field is focused — and the key is pasted once, not typed in secret.
+        tailnetKeyInput.setInputType(InputType.TYPE_CLASS_TEXT);
         tailnetKeyInput.setSingleLine(true);
         final LinearLayout.LayoutParams keyLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         keyLp.topMargin = dp(6);
