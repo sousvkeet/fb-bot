@@ -77,6 +77,7 @@ func start(authKey, stateDir, hostname string) error {
 	if strings.TrimSpace(authKey) == "" {
 		return errors.New("no tailnet auth key")
 	}
+	registerInterfaceGetter() // before Up: netmon must not touch the netlink read Android denies
 	s, err := buildServer(authKey, stateDir, hostname)
 	if err != nil {
 		return err
