@@ -7,9 +7,8 @@ name: release
 # Fires on any push that touches releases/ (that is where the APKs live, as LFS objects) or on demand.
 on:
   push:
-    paths:
-      - "releases/**"
-      - ".github/workflows/release.yml"
+    tags:
+      - "v*" # each tag publishes its own release with the APKs currently in releases/
   workflow_dispatch:
 
 permissions:
@@ -24,18 +23,18 @@ jobs:
           lfs: true # the APKs are LFS objects; the checkout must materialize them, not leave pointers
           fetch-depth: 0
 
-      - name: Publish release v1.1.0 with both APKs
+      - name: Publish this tag's release with both APKs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          TAG=v1.1.0
+          TAG="${GITHUB_REF_NAME:-v1.1.0}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "release $TAG already exists; refreshing assets"
           else
             gh release create "$TAG" \
-              --title "AutoForward 1.1.0 (build 8)" \
-              --notes "Server + Android app, build 8: embedded Node runtime, dashboard, native settings screen, relay, device-level and embedded Tailscale.
+              --title "AutoForward $TAG" \
+              --notes "Android app $TAG: embedded Node runtime, dashboard, native settings screen, relay, device-level and embedded Tailscale.
           Install app-arm64-v8a-release.apk on phones; app-x86_64-release.apk on emulators (no tailnet sidecar in emulator builds — Go has no library buildmode for android/x86_64)."
           fi
           for f in releases/*.apk; do
