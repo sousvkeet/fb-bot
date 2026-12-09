@@ -60,6 +60,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 
 	"tailscale.com/tsnet"
@@ -73,7 +74,20 @@ var (
 	srv     *tsnet.Server
 	cancel  context.CancelFunc
 	lastErr string
+
+	// Cached for lock-free reads. The UI polls status() on every refresh, and a poll must never touch the
+	// server object: Close() takes seconds to tear the backend down, and TailscaleIPs() landing inside
+	// that window dereferenced a nil node backend and panicked the whole process — the join-button crash
+	// (join is the only moment stop() closes a live server; fixed in build 15, 2026-12-09).
+	addrStore  atomic.Value // string: the 100.x address, once joined
+	startedKey atomic.Value // string: the auth key the running server was started with
 )
+
+func logCat(msg string) {
+	c := C.CString(msg)
+	C.tsGoLog(6, c) // ANDROID_LOG_ERROR
+	C.free(unsafe.Pointer(c))
+}
 
 func setErr(err error) {
 	mu.Lock()
@@ -105,11 +119,21 @@ func buildServer(authKey, stateDir, hostname string) (*tsnet.Server, error) {
 	return s, nil
 }
 
-func start(authKey, stateDir, hostname string) error {
+func start(authKey, stateDir, hostname string) (err error) {
+	// A panic anywhere in the synchronous join path becomes a reported error instead of a dead process.
+	defer func() {
+		if r := recover(); r != nil {
+			logCat(fmt.Sprintf("tsnet panicked during join: %v", r))
+			err = fmt.Errorf("tailnet client crashed: %v", r)
+		}
+	}()
 	mu.Lock()
 	defer mu.Unlock()
 	if srv != nil {
-		return errors.New("already running")
+		if k, _ := startedKey.Load().(string); k == authKey {
+			return nil // already joined with this exact key: joining again is churn, not progress
+		}
+		stopLocked() // a different key was requested: retire the running server first
 	}
 	if strings.TrimSpace(authKey) == "" {
 		return errors.New("no tailnet auth key")
@@ -125,9 +149,7 @@ func start(authKey, stateDir, hostname string) error {
 		if len(args) > 0 {
 			msg = fmt.Sprintf(format, args...)
 		}
-		c := C.CString(msg)
-		C.tsGoLog(6, c) // ANDROID_LOG_ERROR
-		C.free(unsafe.Pointer(c))
+		logCat(msg)
 	}
 	s.UserLogf = logf
 	s.Logf = logf
@@ -139,15 +161,33 @@ func start(authKey, stateDir, hostname string) error {
 	}
 	srv = s
 	cancel = cancelFn
+	startedKey.Store(authKey)
+	ip4, ip6 := s.TailscaleIPs()
+	switch {
+	case ip4.IsValid():
+		addrStore.Store(ip4.String())
+	case ip6.IsValid():
+		addrStore.Store(ip6.String())
+	}
 	go acceptLoop(s)
 	return nil
 }
 
 func stop() {
 	mu.Lock()
+	defer mu.Unlock()
+	stopLocked()
+}
+
+// stopLocked retires the running server; the caller holds mu, and must keep holding it across Close():
+// the teardown takes seconds, and a second Up must not start against the same state directory while
+// it drains. Nothing on a polling path needs mu — status reads the atomic cache instead.
+func stopLocked() {
 	s, c := srv, cancel
 	srv, cancel = nil, nil
-	mu.Unlock()
+	addrStore.Store("")
+	startedKey.Store("")
+	lastErr = "" // mu held: a clean stop is not an error state
 	if c != nil {
 		c()
 	}
@@ -158,6 +198,11 @@ func stop() {
 
 // acceptLoop puts the tailnet-address listener on :3000 and pipes each connection to the app server.
 func acceptLoop(s *tsnet.Server) {
+	defer func() {
+		if r := recover(); r != nil {
+			setErr(fmt.Errorf("tailnet listener crashed: %v", r))
+		}
+	}()
 	ln, err := s.Listen("tcp", ":3000")
 	if err != nil {
 		setErr(err)
@@ -208,23 +253,20 @@ func tsGoError() *C.char {
 }
 
 //export tsGoStatus
-// Returns the device's tailnet (100.x) address once joined, "" until then. The caller owns the string:
+// Returns the device's tailnet (100.x) address once joined, "" until then. Reads the atomic cache only,
+// never the server object, so a UI poll can never race a Close(). The caller owns the string:
 // hand it to tsGoFree.
 func tsGoStatus() *C.char {
-	mu.Lock()
-	s := srv
-	mu.Unlock()
-	if s == nil {
-		return C.CString("")
-	}
-	ip4, ip6 := s.TailscaleIPs()
-	if ip4.IsValid() {
-		return C.CString(ip4.String())
-	}
-	if ip6.IsValid() {
-		return C.CString(ip6.String())
-	}
-	return C.CString("")
+	v, _ := addrStore.Load().(string)
+	return C.CString(v)
+}
+
+//export tsGoRunningKey
+// The auth key the running server was started with ("" when nothing is running), so the settings screen
+// can skip a pointless stop/rejoin when the saved key is already live. Caller owns the string.
+func tsGoRunningKey() *C.char {
+	v, _ := startedKey.Load().(string)
+	return C.CString(v)
 }
 
 //export tsGoFree

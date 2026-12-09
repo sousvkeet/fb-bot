@@ -62,7 +62,11 @@ char *ts_ifaddrs_dump(void) {
                 }
             }
             index = (int)if_nametoindex(ifa->ifa_name);
-            n += (size_t)snprintf(out + n, cap - n, "I %s %d %d %d %s\n", ifa->ifa_name, index, flags, mtu, hw);
+            int w1 = snprintf(out + n, cap - n, "I %s %d %d %d %s\n", ifa->ifa_name, index, flags, mtu, hw);
+            // snprintf returns the length it WOULD have written: on truncation, adding it blindly walks n
+            // past the buffer and the next write lands out of bounds. Clamp and stop instead.
+            if (w1 < 0 || (size_t)w1 >= cap - n) { n = cap - 1; break; }
+            n += (size_t)w1;
             strcpy(seen[seenCount], ifa->ifa_name);
             seenCount++;
         }
@@ -90,8 +94,10 @@ char *ts_ifaddrs_dump(void) {
                     for (int b = 0; b < 16; b++) for (int bit = 7; bit >= 0; bit--) if (mk[b] & (1 << bit)) plen++;
                 }
             }
-            n += (size_t)snprintf(out + n, cap - n, "A %s %d %s %d\n", ifa->ifa_name,
-                                  ifa->ifa_addr->sa_family == AF_INET ? 4 : 6, ip, plen);
+            int w2 = snprintf(out + n, cap - n, "A %s %d %s %d\n", ifa->ifa_name,
+                              ifa->ifa_addr->sa_family == AF_INET ? 4 : 6, ip, plen);
+            if (w2 < 0 || (size_t)w2 >= cap - n) { n = cap - 1; break; }
+            n += (size_t)w2;
         }
         if (n + 512 > cap) break; // out of room: stop rather than truncate mid-record
     }

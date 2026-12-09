@@ -21,6 +21,7 @@ int tsGoStart(const char *authKey, const char *stateDir, const char *hostname);
 void tsGoStop(void);
 char *tsGoError(void);
 char *tsGoStatus(void);
+char *tsGoRunningKey(void);
 void tsGoFree(char *p);
 }
 
@@ -57,6 +58,11 @@ Java_com_facebookbot_app_TailscaleBridge_nativeStop(JNIEnv *, jobject) {
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_facebookbot_app_TailscaleBridge_nativeStatus(JNIEnv *env, jobject) {
     return takeString(env, tsGoStatus());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_facebookbot_app_TailscaleBridge_nativeRunningKey(JNIEnv *env, jobject) {
+    return takeString(env, tsGoRunningKey());
 }
 
 extern "C" JNIEXPORT jstring JNICALL

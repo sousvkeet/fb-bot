@@ -632,10 +632,15 @@ public final class SettingsActivity extends Activity {
             try {
                 android.util.Log.i("TAILSCALE", "join begin (key " + key.length() + " chars)");
                 TailscaleBridge.writeKey(this, key);
-                TailscaleBridge.stop();
-                if (!TailscaleBridge.isLoaded()) {
+                final String running = TailscaleBridge.runningKey();
+                if (key.equals(running)) {
+                    // already joined with exactly this key (the app joins by itself on launch): stopping
+                    // and rejoining here would only churn — and that stop-while-polling was the crash
+                    android.util.Log.i("TAILSCALE", "already joined with this key — nothing to restart");
+                } else if (!TailscaleBridge.isLoaded()) {
                     error = "the embedded client is not in this build";
                 } else {
+                    TailscaleBridge.stop();
                     final int rc = TailscaleBridge.start(key, new File(getFilesDir(), "tailscale-state").getAbsolutePath(), "autoforward");
                     android.util.Log.i("TAILSCALE", "join start returned rc=" + rc + " err=" + TailscaleBridge.error());
                     if (rc != 0) error = TailscaleBridge.error();

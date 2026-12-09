@@ -79,6 +79,15 @@ final class TailscaleBridge {
         return LOADED ? nativeStatus() : null;
     }
 
+    /**
+     * The auth key a running sidecar was started with ("" when nothing runs). The settings screen uses it
+     * to skip the stop/rejoin churn when the saved key is already live — and that churn was the crash:
+     * stop() closes the server over seconds while status polls run, and the old status() raced the close.
+     */
+    static String runningKey() {
+        return LOADED ? nativeRunningKey() : null;
+    }
+
     /** Last error from the sidecar, or null / "" when there is none. */
     static String error() {
         return LOADED ? nativeError() : null;
@@ -89,6 +98,8 @@ final class TailscaleBridge {
     private static native void nativeStop();
 
     private static native String nativeStatus();
+
+    private static native String nativeRunningKey();
 
     private static native String nativeError();
 }
