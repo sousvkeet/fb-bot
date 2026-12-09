@@ -26,6 +26,39 @@ const kindOf = (a) => a.kind ?? (a.ok ? 'sent' : 'failed');
 // sign-in gate
 // ---------------------------------------------------------------------------------------------------------------------
 
+// What was being composed when the session slipped away: re-signing must not eat the message.
+const DRAFT_KEY = 'autoforward.draft';
+const POST_BOX = 'textarea[aria-label="Post text"]';
+const AUTH_LOST_HINT =
+  "The server did not accept this browser's session cookie — the sign-in it holds was issued by another browser or has lapsed. Sign in again; whatever you were composing is kept.";
+
+function stashDraft() {
+  try {
+    const box = document.querySelector(POST_BOX);
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ route: location.hash || '#/', text: box ? box.value : null }));
+  } catch {}
+}
+
+function restoreDraft() {
+  let d = null;
+  try {
+    const raw = sessionStorage.getItem(DRAFT_KEY);
+    sessionStorage.removeItem(DRAFT_KEY);
+    d = raw ? JSON.parse(raw) : null;
+  } catch {}
+  if (!d || !d.text) return;
+  if (d.route && d.route !== (location.hash || '#/')) location.hash = d.route;
+  let tries = 0;
+  const fill = () => {
+    const box = document.querySelector(POST_BOX);
+    if (box) {
+      box.value = d.text;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    } else if (tries++ < 40) requestAnimationFrame(fill);
+  };
+  fill();
+}
+
 function showLogin(message) {
   stopPolling();
   stopLive();
@@ -45,7 +78,8 @@ function showLogin(message) {
         e.preventDefault();
         try {
           await api('POST', '/api/session', { userId: userBox.value.trim(), password: passBox.value });
-          start();
+          await start();
+          restoreDraft();
         } catch (err) {
           error.textContent = err.message;
         }
@@ -632,6 +666,9 @@ async function start() {
   }
 }
 
-setAuthLostHandler(() => showLogin());
+setAuthLostHandler(() => {
+  stashDraft();
+  showLogin(AUTH_LOST_HINT);
+});
 setRenderer(renderMain);
 start();
