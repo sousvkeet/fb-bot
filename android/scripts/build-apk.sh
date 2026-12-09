@@ -10,6 +10,12 @@ if [ ! -x "$GRADLE" ]; then
 fi
 
 cd "$HERE"
+# Bundle the server tree first, every time: builds 19-23 shipped stale src because this step was manual
+# and got skipped, and the versionCode stamp then happily marked stale code as current.
+bash "$HERE/scripts/copy-assets.sh"
+# The bundled dashboard credentials live inside assets/app — which copy-assets.sh rebuilds from scratch —
+# so regenerate them here: no build can ship without them, and no bundling can silently lose them.
+if [ -f "$HERE/../.env" ]; then bash "$HERE/scripts/make-app-env.sh"; else echo "no .env at the repo root — this APK will generate its own dashboard password" >&2; fi
 "$GRADLE" assembleRelease "$@"
 
 echo

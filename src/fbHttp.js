@@ -4,8 +4,7 @@ import path from 'node:path';
 import { FacebookSession } from './fbSession.js';
 import { composePostText } from './facebook.js';
 import { HttpError } from './errors.js';
-import { BROWSER_UA, CHECKPOINT_MSG, CHECKPOINT_PATH, cdpEndpoint, findChrome, postViaBrowser } from './facebookBrowser.js';
-import { scrapeContract } from './fbScrape.js';
+import { BROWSER_UA, CHECKPOINT_MSG, CHECKPOINT_PATH, postViaBrowser } from './facebookBrowser.js';
 import { postViaGraph } from './fbGraph.js';
 
 /**
@@ -349,21 +348,9 @@ export function httpPosterFor(store, browserPoster, { executablePath = null, lau
         if (e.code !== 'DOC_MISS') return browserPoster(text, link, options); // the http path is broken some other way
       }
     }
-    // No contract, or the document was rotated out: scrape one together first — no browser anywhere — and
-    // only fall back to a capture run where a browser actually exists to run it in.
-    const notes = [];
-    const scraped = await scrapeContract({ cookieHeader, fetchImpl, notes }).catch(() => null);
-    if (scraped) {
-      if (typeof store.setFbCapture === 'function') store.setFbCapture(scraped);
-      return await attempt(scraped);
-    }
-    if (!findChrome(null) && !cdpEndpoint())
-      throw new HttpError(
-        502,
-        `Facebook posting has no composer contract and scraping one failed (${notes.join('; ') || 'unknown reason'}). Run one capture from a machine with a browser, or paste a Graph token on the Social tab.`,
-      );
-    // capture once from a text-only composer run (it posts a throwaway line and carries the mutation contract),
-    // then retry without a browser
+    // No contract, or the document was rotated out: capture once from a text-only composer run (it posts a
+    // throwaway line and carries the mutation contract), then retry without a browser. Where no browser
+    // exists at all (the phone), postViaBrowser's own error names the browser-free way out: a Graph token.
     try {
       const captured = await captureContract({ cookies: session.serialize().cookies, executablePath, launch });
       if (typeof store.setFbCapture === 'function') store.setFbCapture(captured);

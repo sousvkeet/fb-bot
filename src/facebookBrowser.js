@@ -376,7 +376,7 @@ export async function postViaBrowser({ text, link = null, cookies, options = {},
   if (!exe && !cdp)
     throw new HttpError(
       502,
-      'Facebook posts go through a real browser and none was found on this machine. Install Chrome/Chromium, point FB_CHROME_PATH at it, or — on a device that has no browser of its own — point FB_CDP_URL at a Chrome running with --remote-debugging-port somewhere on your tailnet.',
+      'Facebook posts go through a real browser and none was found on this machine. Install Chrome/Chromium, point FB_CHROME_PATH at it, or — on a device that has no browser of its own — point FB_CDP_URL at a Chrome running with --remote-debugging-port somewhere on your tailnet. With no browser anywhere, paste a Graph API token on the Social tab (an account card’s “Graph API token” panel): profile posts then go straight through Facebook’s own API, the one posting path that needs neither a browser nor a captured contract.',
     );
   let launcher = launch;
   if (!launcher) {
