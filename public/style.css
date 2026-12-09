@@ -674,10 +674,10 @@ dialog.modal::backdrop { background: rgba(4, 10, 18, 0.58); backdrop-filter: blu
 .fb-radio { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .fb-card:has(.fb-radio:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-.fb-panel { border: 1px dashed var(--line-strong); border-radius: var(--r-m); background: var(--panel); padding: 0.6rem 0.9rem; }
-.fb-panel > summary { cursor: pointer; font-weight: 600; font-size: 0.92rem; padding: 0.2rem 0; }
-.fb-panel[open] > summary { margin-bottom: 0.6rem; }
-.fb-panel .stack { gap: 0.7rem; }
+.fb-panel, .fb-tok { border: 1px dashed var(--line-strong); border-radius: var(--r-m); background: var(--panel); padding: 0.6rem 0.9rem; }
+.fb-panel > summary, .fb-tok > summary { cursor: pointer; font-weight: 600; font-size: 0.92rem; padding: 0.2rem 0; }
+.fb-panel[open] > summary, .fb-tok[open] > summary { margin-bottom: 0.6rem; }
+.fb-panel .stack, .fb-tok .stack { gap: 0.7rem; }
 
 .fb-comp { background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-m); padding: 1rem; display: grid; gap: 0.8rem; align-content: start; }
 .fb-comp__head { display: flex; align-items: center; gap: 0.6rem; }

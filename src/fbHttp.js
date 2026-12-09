@@ -325,8 +325,16 @@ export function httpPosterFor(store, browserPoster, { executablePath = null, lau
     const tokens = typeof store.getFacebookTokens === 'function' ? store.getFacebookTokens(picked.id) : null;
     const destination = options.destination === 'page' || options.destination === 'profile' ? options.destination : tokens?.userToken ? 'profile' : tokens?.pageToken ? 'page' : null;
     const graphToken = destination === 'page' ? tokens?.pageToken : tokens?.userToken;
-    if (graphToken && (merged.photos?.length || destination === 'page')) {
-      return postViaGraph({ token: graphToken, destination, pageId: tokens?.pageId ?? null, text, link, photos: merged.photos ?? [], privacy: merged.privacy ?? null, aiLabel: merged.aiLabel ?? null, fetchImpl });
+    if (graphToken && destination) {
+      // Profile posts go through Graph whenever the account carries a user token: it is the path that
+      // needs no composer contract and no browser — which is everything on a device like the Android app.
+      try {
+        return await postViaGraph({ token: graphToken, destination, pageId: tokens?.pageId ?? null, text, link, photos: merged.photos ?? [], privacy: merged.privacy ?? null, aiLabel: merged.aiLabel ?? null, fetchImpl });
+      } catch (e) {
+        // A token missing a permission (or one Facebook has since restricted) is the account's to fix,
+        // not the post's: fall through to the cookie paths below instead of failing outright.
+        if (!(e instanceof HttpError) || (e.status !== 400 && e.status !== 403)) throw e;
+      }
     }
     const contract = getContract();
     if (contract) {

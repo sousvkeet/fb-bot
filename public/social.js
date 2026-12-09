@@ -301,6 +301,7 @@ function build() {
         class: 'fb-card__meta',
         text: `Defaults · ${PRIVACY_LABELS[a.defaults?.privacy] ?? 'not set'} · AI label ${a.defaults?.aiLabel === true ? 'on' : 'off'}`,
       }),
+      tokenPanel(a),
       el(
         'div',
         { class: 'fb-card__actions' },
@@ -308,6 +309,71 @@ function build() {
         ...(a.expiredAt ? [el('button', { class: 'btn btn--primary btn--sm', type: 'button', onclick: () => openConnectPanel(a) }, icon('link', { size: 15 }), 'Add fresh cookies')] : []),
         checkBtn,
         el('button', { class: 'btn btn--quiet btn--sm btn--danger', type: 'button', onclick: () => disconnect(a) }, icon('x', { size: 14 }), 'Disconnect'),
+      ),
+    );
+  }
+
+  /**
+   * The optional Graph API token for this account. With a user token, profile posts — text and photos — go
+   * straight through Facebook's own API: no composer contract to capture and no browser to run it in, which
+   * is the only posting path a device without Chrome (the Android app) has. A page token posts to Pages.
+   * Tokens are secrets: the server shows the last four digits and no more, so the inputs start empty and a
+   * save replaces whatever is typed while empty inputs are left alone.
+   */
+  function tokenPanel(a) {
+    const userIn = noSpell(el('input', { type: 'text', placeholder: 'User token — posts your profile through the Graph API', autocomplete: 'off', 'aria-label': 'Graph API user token' }));
+    const pageIn = noSpell(el('input', { type: 'text', placeholder: 'Page token — posts to a Page', autocomplete: 'off', 'aria-label': 'Graph API page token' }));
+    const idIn = noSpell(el('input', { type: 'text', placeholder: 'Page id — required with a page token', autocomplete: 'off', 'aria-label': 'Page id' }));
+    const hintBox = el('p', { class: 'hint' });
+    const saved = a.tokens
+      ? [a.tokens.userToken ? `user ${a.tokens.userToken}` : null, a.tokens.pageToken ? `page ${a.tokens.pageToken}${a.tokens.pageName ? ` (${a.tokens.pageName})` : ''}` : null]
+          .filter(Boolean)
+          .join(' · ')
+      : '';
+    const sayWhere = () => {
+      hintBox.textContent = saved
+        ? `Saved: ${saved}. Paste a new value over the top to replace it; leaving an input empty leaves it alone.`
+        : 'Where these come from: Meta for Developers → Graph Explorer → pick or create an app → generate a token with the user_posts permission (profile) or pages_manage_posts (Page). Without one here, posting needs the browser path — which a phone does not have.';
+    };
+    sayWhere();
+    const send = (body) => async () => {
+      hintBox.textContent = 'Saving…';
+      try {
+        await api('PUT', `/api/fb/accounts/${a.id}/tokens`, body);
+        await load();
+      } catch (e) {
+        hintBox.textContent = `Could not save the token: ${e?.message ?? e}`;
+      }
+    };
+    const saveClicked = () => {
+      const b = {};
+      for (const [key, inp] of [['userToken', userIn], ['pageToken', pageIn], ['pageId', idIn]]) {
+        const v = inp.value.trim();
+        if (v) b[key] = v;
+      }
+      if (!Object.keys(b).length) {
+        hintBox.textContent = 'Type a token first — empty inputs are left alone.';
+        return;
+      }
+      send(b)();
+    };
+    return el(
+      'details',
+      { class: 'fb-tok' }, // not .fb-panel: the page's tests (and any query) treat that class as "the connect panel"
+      el('summary', { text: 'Graph API token (optional)' }),
+      el(
+        'div',
+        { class: 'stack' },
+        hintBox,
+        userIn,
+        pageIn,
+        idIn,
+        el(
+          'div',
+          { class: 'fb-card__actions' },
+          el('button', { class: 'btn btn--primary btn--sm', type: 'button', onclick: saveClicked }, 'Save token'),
+          el('button', { class: 'btn btn--quiet btn--sm', type: 'button', onclick: send({ userToken: '', pageToken: '', pageId: '' }) }, 'Remove tokens'),
+        ),
       ),
     );
   }

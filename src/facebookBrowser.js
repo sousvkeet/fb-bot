@@ -32,6 +32,28 @@ export function findChrome(explicit = null) {
   return null;
 }
 
+/**
+ * FB_CDP_URL points the browser at a Chrome that is running elsewhere — another machine on the tailnet with
+ * `--remote-debugging-port`, or a ws:// endpoint. A device without a browser of its own (the Android app:
+ * nothing to exec, no Chrome installed) still posts and captures by driving that one over CDP; the saved
+ * cookie jar rides along either way, so the remote machine needs no Facebook login of its own.
+ */
+export const cdpEndpoint = () => String(process.env.FB_CDP_URL ?? '').trim();
+
+/** The ws:// debugger endpoint behind an http:// host:port, with the host Chrome advertises fixed up. */
+export async function resolveWsEndpoint(cdp) {
+  if (/^wss?:\/\//i.test(cdp)) return cdp;
+  const base = cdp.replace(/\/+$/, '');
+  const r = await fetch(`${base}/json/version`);
+  const j = await r.json().catch(() => null);
+  const ws = j?.webSocketDebuggerUrl;
+  if (!ws) throw new HttpError(502, `FB_CDP_URL (${base}) answered, but it is not a Chrome DevTools endpoint.`);
+  const url = new URL(ws);
+  const target = new URL(base);
+  if (url.hostname === '127.0.0.1' || url.hostname === 'localhost') url.hostname = target.hostname; // Chrome advertises its bind, not the address we reached
+  return url.toString();
+}
+
 /** The composer trigger, the text editor and the Post button, as Facebook currently labels them. */
 const SEL = {
   trigger: '[aria-label="Create a post"]',
@@ -349,8 +371,13 @@ export async function postViaBrowser({ text, link = null, cookies, options = {},
   if (!Array.isArray(cookies) || !cookies.length) throw new HttpError(409, 'Connect Facebook first (the Social tab) before posts can go out.');
   const body = composePostText(text, link);
   if (!body) throw new HttpError(422, 'This message has nothing to post to Facebook.');
-  const exe = findChrome(executablePath);
-  if (!exe) throw new HttpError(502, 'Facebook posts go through a real browser and none was found on this machine. Install Chrome/Chromium, or point FB_CHROME_PATH at it.');
+  const cdp = cdpEndpoint();
+  const exe = cdp ? null : findChrome(executablePath);
+  if (!exe && !cdp)
+    throw new HttpError(
+      502,
+      'Facebook posts go through a real browser and none was found on this machine. Install Chrome/Chromium, point FB_CHROME_PATH at it, or — on a device that has no browser of its own — point FB_CDP_URL at a Chrome running with --remote-debugging-port somewhere on your tailnet.',
+    );
   let launcher = launch;
   if (!launcher) {
     let puppeteer;
@@ -359,7 +386,9 @@ export async function postViaBrowser({ text, link = null, cookies, options = {},
     } catch {
       throw new HttpError(502, "Facebook posts go through a real browser, and the browser driver (puppeteer-core) is not installed on this machine. Run npm install, or post from a machine that has both Chrome and the dependencies.");
     }
-    launcher = puppeteer.launch;
+    launcher = cdp
+      ? async (o) => puppeteer.connect({ browserWSEndpoint: await resolveWsEndpoint(cdp), defaultViewport: null, ...o })
+      : puppeteer.launch;
   }
 
   let browser;

@@ -17,5 +17,7 @@ DST="$ROOT/android/app/src/main/assets/app/dashboard-env" # dotless: APK asset p
 grep -E '^DASHBOARD_(USER|PASSWORD)=' "$SRC" > "$DST.tmp" || { echo "no DASHBOARD_* lines in $SRC" >&2; rm -f "$DST.tmp"; exit 1; }
 grep -q '^DASHBOARD_USER=' "$DST.tmp" && grep -q '^DASHBOARD_PASSWORD=' "$DST.tmp" \
   || { echo "both DASHBOARD_USER and DASHBOARD_PASSWORD are required" >&2; rm -f "$DST.tmp"; exit 1; }
+# optional: a Chrome elsewhere on the tailnet for devices without a browser of their own
+grep -E '^FB_CDP_URL=' "$SRC" >> "$DST.tmp" || true
 mv "$DST.tmp" "$DST"
 echo "wrote $DST ($(wc -l < "$DST") lines) — rebuild the APK to ship it"
