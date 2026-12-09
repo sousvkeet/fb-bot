@@ -4,7 +4,8 @@ import path from 'node:path';
 import { FacebookSession } from './fbSession.js';
 import { composePostText } from './facebook.js';
 import { HttpError } from './errors.js';
-import { BROWSER_UA, CHECKPOINT_MSG, CHECKPOINT_PATH, postViaBrowser } from './facebookBrowser.js';
+import { BROWSER_UA, CHECKPOINT_MSG, CHECKPOINT_PATH, cdpEndpoint, findChrome, postViaBrowser } from './facebookBrowser.js';
+import { bridgeAvailable, captureViaBridge } from './fbCaptureBridge.js';
 import { postViaGraph } from './fbGraph.js';
 
 /**
@@ -348,9 +349,27 @@ export function httpPosterFor(store, browserPoster, { executablePath = null, lau
         if (e.code !== 'DOC_MISS') return browserPoster(text, link, options); // the http path is broken some other way
       }
     }
-    // No contract, or the document was rotated out: capture once from a text-only composer run (it posts a
-    // throwaway line and carries the mutation contract), then retry without a browser. Where no browser
-    // exists at all (the phone), postViaBrowser's own error names the browser-free way out: a Graph token.
+    // No contract, or the document was rotated out. On the Android app the phone's own WebView is the
+    // browser: ask it for one composer run and parse its recording with the same extractor a puppeteer
+    // capture feeds. Where the bridge is not listening, the puppeteer capture below remains the way.
+    if (await bridgeAvailable(fetchImpl)) {
+      try {
+        const rec = await captureViaBridge({ cookieHeader, fetchImpl });
+        const contract = parseCapture(rec.requests, rec.text);
+        if (contract) {
+          if (typeof store.setFbCapture === 'function') store.setFbCapture(contract);
+          return await attempt(contract);
+        }
+      } catch (e) {
+        if (e.status === 409) throw e; // the wall is the wall: a puppeteer capture would meet it too
+        // Where a browser exists, a puppeteer capture is the more specific next try; on a device with none
+        // this is the last word, so carry its reason out instead of a generic browser-missing error.
+        if (!findChrome(null) && !cdpEndpoint()) throw new HttpError(502, e.message);
+      }
+    }
+    // Capture once from a text-only composer run (it posts a throwaway line and carries the mutation
+    // contract), then retry without a browser. Where no browser exists at all, postViaBrowser's own error
+    // names the browser-free way out: a Graph token.
     try {
       const captured = await captureContract({ cookies: session.serialize().cookies, executablePath, launch });
       if (typeof store.setFbCapture === 'function') store.setFbCapture(captured);

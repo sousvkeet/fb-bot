@@ -93,6 +93,8 @@ public final class NodeService extends Service {
         worker.start();
     }
 
+    private CaptureBridge captureBridge;
+
     /** Extraction + nativeStartNode (blocking). Runs on the worker thread, never on the main thread. */
     private void runServer() {
         try {
@@ -108,6 +110,10 @@ public final class NodeService extends Service {
 
             startTailnetSidecar();
             ensureEnvAsset(appDir);
+            // The phone's own browser, on demand: the Node server asks this bridge for composer runs
+            // (capture) whenever no contract exists and no Chrome is anywhere to run one.
+            captureBridge = new CaptureBridge(this);
+            captureBridge.start();
 
             final File bootstrap = new File(appDir, "bootstrap.mjs");
             if (!bootstrap.isFile()) throw new IllegalStateException("bootstrap.mjs missing from " + appDir);
@@ -129,6 +135,12 @@ public final class NodeService extends Service {
                 workerRunning = false;
             }
         }
+    }
+
+    @Override
+    public void onDestroy() {
+        if (captureBridge != null) captureBridge.stop();
+        super.onDestroy();
     }
 
     /**
