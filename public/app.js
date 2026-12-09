@@ -66,7 +66,7 @@ function showLogin(message) {
         { class: 'gate__card' },
         el('div', { class: 'brand__mark brand__mark--lg' }, icon('send', { size: 28 })),
         el('h1', { class: 'gate__title', text: 'Unlock your dashboard' }),
-        el('p', { class: 'muted' }, 'Use the user ID and password from the server’s ', el('code', { text: '.env' }), ' file (DASHBOARD_USER, DASHBOARD_PASSWORD). In development they are also printed in the terminal.'),
+        el('p', { class: 'muted' }, 'Use the user ID and password the server was configured with: DASHBOARD_USER and DASHBOARD_PASSWORD in its ', el('code', { text: '.env' }), ' — on a dashboard served by the Android app that is the pair shown in the app’s settings (a build may bundle them). In development they are also printed in the terminal.'),
         form,
         el('div', { class: 'gate__theme' }, themeSwitch()),
       ),

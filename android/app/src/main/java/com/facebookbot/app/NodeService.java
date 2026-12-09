@@ -13,6 +13,7 @@ import android.os.Process;
 import android.util.Log;
 
 import java.io.File;
+import java.io.InputStream;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.util.Properties;
@@ -106,6 +107,7 @@ public final class NodeService extends Service {
                 throw new IllegalStateException("cannot create " + dataDir);
 
             startTailnetSidecar();
+            ensureEnvAsset(appDir);
 
             final File bootstrap = new File(appDir, "bootstrap.mjs");
             if (!bootstrap.isFile()) throw new IllegalStateException("bootstrap.mjs missing from " + appDir);
@@ -143,6 +145,26 @@ public final class NodeService extends Service {
                     key, new java.io.File(getFilesDir(), "tailscale-state").getAbsolutePath(), "autoforward");
             Log.i(TAG, "tailnet sidecar " + (rc == 0 ? "started" : "failed: " + TailscaleBridge.error()));
         }, "tailnet-sidecar").start();
+    }
+
+    /**
+     * The bundled dashboard credentials, under the name the server's config reads. They ship as a dotless
+     * asset ("dashboard-env"): the APK's asset packaging drops dotfiles, so the .env the server loads has
+     * to be recreated from the bundled copy — the extraction wipes the directory at every version bump,
+     * so this runs on each launch. Without the asset the server falls back to generating its own password.
+     */
+    private void ensureEnvAsset(File appDir) {
+        final File dst = new File(appDir, ".env");
+        if (dst.isFile()) return;
+        try (InputStream in = getAssets().open("app/dashboard-env");
+             java.io.FileOutputStream out = new java.io.FileOutputStream(dst)) {
+            final byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            Log.i(TAG, "wrote bundled .env for the server config");
+        } catch (Exception e) {
+            Log.i(TAG, "no bundled .env asset — the server will generate its own password");
+        }
     }
 
     /**

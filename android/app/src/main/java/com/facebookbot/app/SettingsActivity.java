@@ -289,7 +289,7 @@ public final class SettingsActivity extends Activity {
     private LinearLayout signInCard() {
         final LinearLayout card = card();
         card.addView(cardTitle("Dashboard sign-in"));
-        card.addView(row("User ID", "admin", true));
+        card.addView(row("User ID", readUserId(), true));
         passwordValue = text("••••••••••", 14f, R.color.ink, true);
         card.addView(passwordValue);
         final LinearLayout buttons = buttonRow();
@@ -298,12 +298,15 @@ public final class SettingsActivity extends Activity {
             renderPassword();
         }));
         buttons.addView(button("Copy", false, v -> {
-            final String pw = passwordCache == null ? readPassword() : passwordCache;
-            copyToClipboard("Auto-Forward sign-in", "admin / " + pw);
+            final String[] creds = readCreds();
+            copyToClipboard("Auto-Forward sign-in",
+                    (creds != null ? creds[0] : "admin") + " / " + (creds != null ? creds[1] : ""));
             Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show();
         }));
         card.addView(buttons);
-        card.addView(hint("Generated once on first run and kept in the app's data folder. The dashboard signs itself in with these; this is only so you have them."));
+        card.addView(hint(credsFromBundledEnv()
+                ? "These come from the .env bundled with this build (DASHBOARD_USER / DASHBOARD_PASSWORD): the server signs in with the same pair as a dev machine. Rebuild via scripts/make-app-env.sh after changing them."
+                : "Generated once on first run and kept in the app's data folder. The dashboard signs itself in with these; this is only so you have them."));
         return card;
     }
 
@@ -860,7 +863,7 @@ public final class SettingsActivity extends Activity {
             login.setRequestMethod("POST");
             login.setDoOutput(true);
             try (OutputStream out = login.getOutputStream()) {
-                out.write(new JSONObject().put("userId", "admin").put("password", pw).toString().getBytes(StandardCharsets.UTF_8));
+                out.write(new JSONObject().put("userId", readUserId()).put("password", pw).toString().getBytes(StandardCharsets.UTF_8));
             }
             if (login.getResponseCode() == 200) {
                 sessionCookie = login.getHeaderField("Set-Cookie");
@@ -883,15 +886,54 @@ public final class SettingsActivity extends Activity {
         return sb.toString();
     }
 
-    private String readPassword() {
+    /**
+     * The dashboard credentials, from whichever source the server itself would use. The bundled .env
+     * (scripts/make-app-env.sh → assets/app/dashboard-env → files/app/.env) wins whenever it ships: the
+     * server's config loads it into whatever environment exists, so a generated password file left over
+     * from an older build is dead weight — showing it would advertise a pair that no longer signs in.
+     */
+    private String[] readCreds() {
+        try (InputStream in = getAssets().open("app/dashboard-env")) {
+            String user = "admin";
+            String pass = null;
+            for (String line : readAll(in).split("\n")) {
+                if (line.startsWith("DASHBOARD_USER=")) user = line.substring("DASHBOARD_USER=".length()).trim();
+                else if (line.startsWith("DASHBOARD_PASSWORD=")) pass = line.substring("DASHBOARD_PASSWORD=".length()).trim();
+            }
+            if (user.isEmpty()) user = "admin";
+            if (pass != null && !pass.isEmpty()) return new String[] {user, pass};
+        } catch (Exception ignored) {
+            /* no bundled env: fall back to a generated password */
+        }
         try (FileInputStream in = new FileInputStream(new File(getFilesDir(), "data/.dashboard-password"))) {
             final byte[] buf = new byte[256];
             final int n = in.read(buf);
-            if (n <= 0) return null;
-            final String value = new String(buf, 0, n, StandardCharsets.UTF_8).trim();
-            return value.isEmpty() ? null : value;
+            if (n > 0) {
+                final String value = new String(buf, 0, n, StandardCharsets.UTF_8).trim();
+                if (!value.isEmpty()) return new String[] {"admin", value};
+            }
+        } catch (Exception ignored) {
+            /* no credentials configured yet */
+        }
+        return null;
+    }
+
+    private String readPassword() {
+        final String[] creds = readCreds();
+        return creds == null ? null : creds[1];
+    }
+
+    private String readUserId() {
+        final String[] creds = readCreds();
+        return creds == null ? "admin" : creds[0];
+    }
+
+    /** True when this build bundles credentials (the server will use them over any generated file). */
+    private boolean credsFromBundledEnv() {
+        try (InputStream in = getAssets().open("app/dashboard-env")) {
+            return true;
         } catch (Exception e) {
-            return null;
+            return false;
         }
     }
 
