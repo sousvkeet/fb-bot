@@ -58,6 +58,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -138,6 +139,7 @@ func start(authKey, stateDir, hostname string) (err error) {
 	if strings.TrimSpace(authKey) == "" {
 		return errors.New("no tailnet auth key")
 	}
+	ensureLogStateDir(stateDir)
 	registerInterfaceGetter() // before Up: netmon must not touch the netlink read Android denies
 	s, err := buildServer(authKey, stateDir, hostname)
 	if err != nil {
@@ -171,6 +173,20 @@ func start(authKey, stateDir, hostname string) (err error) {
 	}
 	go acceptLoop(s)
 	return nil
+}
+
+// ensureLogStateDir gives tailscale's logpolicy somewhere writable to keep its log state. It PANICS —
+// not errors — when it finds none, and on a real phone every candidate fails: the app sandbox has no
+// XDG or cache env vars, the process cwd is /, and MkdirTemp("") lands on a read-only / (verified on
+// a real device, build 15; the panic arrived as "tailnet client crashed: no safe place found to store
+// log state"). Point the candidates it checks first at the sidecar's own state directory instead.
+func ensureLogStateDir(stateDir string) {
+	if os.Getenv("XDG_CACHE_HOME") == "" {
+		os.Setenv("XDG_CACHE_HOME", filepath.Join(stateDir, "cache"))
+	}
+	if os.Getenv("TMPDIR") == "" {
+		os.Setenv("TMPDIR", stateDir)
+	}
 }
 
 func stop() {
